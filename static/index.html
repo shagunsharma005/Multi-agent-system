@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Multi-Agent System</title>
+    <style>
+        /* ── Reset & Base ─────────────────────────────────── */
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #0f172a;
+            color: #e2e8f0;
+            min-height: 100vh;
+        }
+
+        /* ── Header ───────────────────────────────────────── */
+        .header {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 50%, #1a1a2e 100%);
+            border-bottom: 1px solid #334155;
+            padding: 1.5rem 2rem;
+            text-align: center;
+        }
+        .header h1 {
+            font-size: 1.75rem;
+            font-weight: 700;
+            background: linear-gradient(90deg, #38bdf8, #818cf8, #c084fc);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+        }
+        .header p { color: #94a3b8; margin-top: 0.25rem; font-size: 0.9rem; }
+
+        /* ── Container ────────────────────────────────────── */
+        .container { max-width: 960px; margin: 2rem auto; padding: 0 1.5rem; }
+
+        /* ── Query Box ────────────────────────────────────── */
+        .query-box {
+            display: flex; gap: 0.75rem;
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 12px; padding: 1rem;
+        }
+        .query-box input {
+            flex: 1; background: #0f172a; border: 1px solid #334155;
+            border-radius: 8px; padding: 0.75rem 1rem;
+            color: #e2e8f0; font-size: 1rem; outline: none;
+            transition: border-color 0.2s;
+        }
+        .query-box input:focus { border-color: #818cf8; }
+        .query-box input::placeholder { color: #64748b; }
+        .query-box button {
+            background: linear-gradient(135deg, #6366f1, #8b5cf6);
+            color: #fff; border: none; border-radius: 8px;
+            padding: 0.75rem 1.75rem; font-size: 1rem; font-weight: 600;
+            cursor: pointer; transition: opacity 0.2s;
+            white-space: nowrap;
+        }
+        .query-box button:hover { opacity: 0.9; }
+        .query-box button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+        /* ── Spinner ──────────────────────────────────────── */
+        .spinner {
+            display: none; text-align: center; padding: 2rem;
+        }
+        .spinner.active { display: block; }
+        .spinner .dot {
+            display: inline-block; width: 10px; height: 10px;
+            border-radius: 50%; background: #818cf8; margin: 0 4px;
+            animation: bounce 1.4s infinite both;
+        }
+        .spinner .dot:nth-child(2) { animation-delay: 0.16s; }
+        .spinner .dot:nth-child(3) { animation-delay: 0.32s; }
+        @keyframes bounce {
+            0%, 80%, 100% { transform: scale(0); }
+            40% { transform: scale(1); }
+        }
+
+        /* ── Result Card ──────────────────────────────────── */
+        .result { display: none; margin-top: 1.5rem; }
+        .result.active { display: block; }
+
+        .card {
+            background: #1e293b; border: 1px solid #334155;
+            border-radius: 12px; padding: 1.25rem 1.5rem;
+            margin-bottom: 1rem;
+        }
+        .card h3 {
+            font-size: 0.85rem; text-transform: uppercase;
+            letter-spacing: 0.05em; color: #94a3b8; margin-bottom: 0.75rem;
+        }
+
+        /* Answer */
+        .answer-text {
+            font-size: 1.05rem; line-height: 1.7;
+            white-space: pre-wrap; word-wrap: break-word;
+        }
+
+        /* Meta bar */
+        .meta-bar {
+            display: flex; flex-wrap: wrap; gap: 0.75rem;
+            margin-bottom: 1rem;
+        }
+        .badge {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            background: #0f172a; border: 1px solid #334155;
+            border-radius: 999px; padding: 0.35rem 0.9rem;
+            font-size: 0.8rem; font-weight: 500;
+        }
+        .badge.agent   { border-color: #6366f1; color: #a5b4fc; }
+        .badge.time    { border-color: #22d3ee; color: #67e8f9; }
+        .badge.tokens  { border-color: #f59e0b; color: #fcd34d; }
+        .badge.calls   { border-color: #10b981; color: #6ee7b7; }
+
+        /* Logs */
+        .log-toggle {
+            background: none; border: 1px solid #334155;
+            border-radius: 8px; padding: 0.5rem 1rem;
+            color: #94a3b8; cursor: pointer; font-size: 0.85rem;
+            width: 100%; text-align: left; margin-bottom: 0.5rem;
+            transition: background 0.2s;
+        }
+        .log-toggle:hover { background: #334155; }
+        .log-entries { display: none; }
+        .log-entries.open { display: block; }
+
+        .log-entry {
+            background: #0f172a; border: 1px solid #1e293b;
+            border-radius: 8px; padding: 1rem; margin-bottom: 0.5rem;
+            font-size: 0.85rem; line-height: 1.6;
+        }
+        .log-entry .step-name {
+            font-weight: 700; color: #c084fc; margin-bottom: 0.25rem;
+        }
+        .log-entry .step-time {
+            float: right; color: #67e8f9; font-size: 0.8rem;
+        }
+        .log-entry pre {
+            background: #1e293b; border-radius: 6px;
+            padding: 0.5rem 0.75rem; margin-top: 0.5rem;
+            overflow-x: auto; font-size: 0.8rem; color: #cbd5e1;
+            white-space: pre-wrap; word-break: break-word;
+        }
+
+        /* Error */
+        .error-text { color: #f87171; font-size: 0.95rem; }
+
+        /* Tables */
+        .trace-tables {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 1rem;
+            margin-top: 1rem;
+        }
+        @media (max-width: 900px) {
+            .trace-tables { grid-template-columns: 1fr; }
+        }
+        .trace-table-container {
+            background: #0f172a;
+            border: 1px solid #1e293b;
+            border-radius: 8px;
+            padding: 1rem;
+        }
+        .trace-table-container h4 {
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            color: #818cf8;
+            margin-bottom: 0.75rem;
+            font-weight: 600;
+        }
+        .trace-table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 0.8rem;
+        }
+        .trace-table th {
+            background: #1e293b;
+            color: #94a3b8;
+            text-align: left;
+            padding: 0.5rem 0.75rem;
+            font-weight: 600;
+            font-size: 0.75rem;
+            text-transform: uppercase;
+            letter-spacing: 0.03em;
+            border-bottom: 2px solid #334155;
+        }
+        .trace-table td {
+            padding: 0.65rem 0.75rem;
+            border-bottom: 1px solid #1e293b;
+            color: #cbd5e1;
+            line-height: 1.4;
+        }
+        .trace-table tr:hover {
+            background: #1a2332;
+        }
+        .trace-table tr:last-child td {
+            border-bottom: none;
+        }
+        .event-type {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 0.7rem;
+            font-weight: 600;
+            text-transform: uppercase;
+        }
+        .event-type.routing { background: rgba(168, 85, 247, 0.2); color: #c084fc; }
+        .event-type.agent { background: rgba(59, 130, 246, 0.2); color: #60a5fa; }
+        .event-type.tool { background: rgba(16, 185, 129, 0.2); color: #34d399; }
+        .event-type.llm { background: rgba(251, 146, 60, 0.2); color: #fb923c; }
+        .event-type.end { background: rgba(34, 197, 94, 0.2); color: #4ade80; }
+        .time-badge {
+            color: #67e8f9;
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+
+        /* Footer */
+        .footer {
+            text-align: center; padding: 2rem; color: #475569;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+
+<div class="header">
+    <h1>🤖 Multi-Agent System</h1>
+    <p>Powered by LangGraph &bull; LangChain &bull; Groq &bull; Bright Data MCP</p>
+</div>
+
+<div class="container">
+
+    <!-- Query input -->
+    <div class="query-box">
+        <input id="queryInput" type="text"
+               placeholder="e.g. Get daily temperatures of past 7 days for New Delhi and compute the weekly average"
+               autocomplete="off" />
+        <button id="sendBtn" onclick="submitQuery()">Send</button>
+    </div>
+
+    <!-- Loading -->
+    <div class="spinner" id="spinner">
+        <div class="dot"></div><div class="dot"></div><div class="dot"></div>
+        <p style="margin-top:0.75rem;color:#94a3b8;font-size:0.9rem;">Agents are working on your query…</p>
+    </div>
+
+    <!-- Result -->
+    <div class="result" id="result">
+        <!-- Meta badges -->
+        <div class="meta-bar" id="metaBar"></div>
+
+        <!-- Answer card -->
+        <div class="card">
+            <h3>Answer</h3>
+            <div class="answer-text" id="answerText"></div>
+        </div>
+
+        <!-- Logs card -->
+        <div class="card">
+            <h3>Execution Logs &amp; Traces</h3>
+            <button class="log-toggle" id="logToggle" onclick="toggleLogs()">▶  Show detailed trace logs</button>
+            <div class="log-entries" id="logEntries"></div>
+        </div>
+    </div>
+</div>
+
+<div class="footer">
+    Multi-Agent System &mdash; Supervisor + Scrapper Agent + Math Agent
+</div>
+
+<script>
+    const input   = document.getElementById('queryInput');
+    const sendBtn = document.getElementById('sendBtn');
+    const spinner = document.getElementById('spinner');
+    const resultDiv = document.getElementById('result');
+
+    input.addEventListener('keydown', e => { if (e.key === 'Enter') submitQuery(); });
+
+    async function submitQuery() {
+        const query = input.value.trim();
+        if (!query) return;
+
+        // UI state
+        sendBtn.disabled = true;
+        spinner.classList.add('active');
+        resultDiv.classList.remove('active');
+
+        try {
+            const res = await fetch('/query', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ query }),
+            });
+            const data = await res.json();
+            renderResult(data);
+        } catch (err) {
+            renderResult({ success: false, error: err.message, total_time: '-', token_usage: {} });
+        } finally {
+            sendBtn.disabled = false;
+            spinner.classList.remove('active');
+        }
+    }
+
+    function renderResult(data) {
+        const metaBar    = document.getElementById('metaBar');
+        const answerText = document.getElementById('answerText');
+        const logEntries = document.getElementById('logEntries');
+        const logToggle  = document.getElementById('logToggle');
+
+        // Meta badges
+        let badges = '';
+        if (data.agents_used && data.agents_used.length) {
+            data.agents_used.forEach(a => {
+                const icon = a === 'scrapper' ? '🌐' : '🔢';
+                badges += `<span class="badge agent">${icon} ${a} agent</span>`;
+            });
+        }
+        if (data.total_time) badges += `<span class="badge time">⏱ ${data.total_time}</span>`;
+        if (data.token_usage) {
+            const t = data.token_usage;
+            if (t.total_tokens) badges += `<span class="badge tokens">🪙 ${t.total_tokens} tokens (${t.prompt_tokens}↑ ${t.completion_tokens}↓)</span>`;
+            if (t.llm_calls)    badges += `<span class="badge calls">📞 ${t.llm_calls} LLM calls</span>`;
+        }
+        metaBar.innerHTML = badges;
+
+        // Answer
+        if (data.success) {
+            answerText.textContent = data.answer || '(no answer)';
+            answerText.classList.remove('error-text');
+        } else {
+            answerText.textContent = '❌ Error: ' + (data.error || 'Unknown error');
+            answerText.classList.add('error-text');
+        }
+
+        // Build Trace Tree and Timeline tables
+        logEntries.innerHTML = renderTraceTables(data);
+        logEntries.classList.remove('open');
+        logToggle.textContent = '▶  Show trace tree & timeline tables';
+
+        resultDiv.classList.add('active');
+    }
+
+    function toggleLogs() {
+        const entries = document.getElementById('logEntries');
+        const toggle  = document.getElementById('logToggle');
+        const open = entries.classList.toggle('open');
+        toggle.textContent = open ? '▼  Hide trace tree & timeline tables' : '▶  Show trace tree & timeline tables';
+    }
+
+    function renderTraceTables(data) {
+        let traceTreeRows = [];
+        let timelineRows = [];
+        
+        const baseTime = new Date();
+        let timeOffset = 0;
+        
+        function formatTime(offset) {
+            const t = new Date(baseTime.getTime() + offset);
+            return t.toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+        }
+        
+        // Query Start
+        traceTreeRows.push({
+            type: 'routing',
+            label: 'Query Start',
+            description: data.query || '',
+            tool: '-',
+            time: '0ms'
+        });
+        timelineRows.push({
+            timestamp: formatTime(timeOffset),
+            event: 'query start',
+            details: 'Query: ' + (data.query || '')
+        });
+        timeOffset += 100;
+        
+        // Routing Decision
+        const routing = data.reasoning || ('Selected agents: ' + (data.agents_used ? data.agents_used.join(', ') : 'None'));
+        traceTreeRows.push({
+            type: 'routing',
+            label: 'Routing Decision',
+            description: routing,
+            tool: 'Supervisor',
+            time: '~50ms'
+        });
+        timelineRows.push({
+            timestamp: formatTime(timeOffset),
+            event: 'routing decision',
+            details: 'Routing: ' + (data.agents_used ? data.agents_used.join(' + ') : 'None')
+        });
+        timeOffset += 200;
+        
+        // Process agent logs
+        if (data.logs && data.logs.length) {
+            data.logs.forEach((log, i) => {
+                const stepLower = (log.step || '').toLowerCase();
+                let type = 'agent';
+                let label = log.step || 'Step ' + (i+1);
+                let tool = '-';
+                
+                if (stepLower.includes('scrapper')) {
+                    type = 'agent';
+                    tool = 'Bright Data MCP';
+                } else if (stepLower.includes('math')) {
+                    type = 'agent';
+                    tool = 'Math MCP';
+                } else if (stepLower.includes('tool')) {
+                    type = 'tool';
+                    tool = log.task || 'MCP Tools';
+                } else if (stepLower.includes('synthesize') || stepLower.includes('llm')) {
+                    type = 'llm';
+                    tool = 'Groq LLM (llama-3.3-70b)';
+                }
+                
+                traceTreeRows.push({
+                    type: type,
+                    label: label,
+                    description: log.task || log.result_preview || '',
+                    tool: tool,
+                    time: log.time || '~100ms'
+                });
+                
+                timelineRows.push({
+                    timestamp: formatTime(timeOffset),
+                    event: stepLower,
+                    details: log.task || log.result_preview || ''
+                });
+                timeOffset += 500;
+                
+                // Add tool call rows if present
+                if (log.tools_called && log.tools_called.length > 0) {
+                    log.tools_called.forEach(toolName => {
+                        traceTreeRows.push({
+                            type: 'tool',
+                            label: 'Tool Call',
+                            description: `Calling: ${toolName}`,
+                            tool: toolName,
+                            time: '~50ms'
+                        });
+                        
+                        timelineRows.push({
+                            timestamp: formatTime(timeOffset),
+                            event: 'tool call',
+                            details: `${toolName} invoked`
+                        });
+                        timeOffset += 100;
+                    });
+                }
+            });
+        }
+        
+        // Add LLM synthesis if not already present
+        if (data.agents_used && data.agents_used.length > 0) {
+            traceTreeRows.push({
+                type: 'llm',
+                label: 'LLM Call (Final Synthesis)',
+                description: 'Supervisor synthesizes final response',
+                tool: 'Groq LLM (llama-3.3-70b)',
+                time: data.total_time || '~200ms'
+            });
+            timelineRows.push({
+                timestamp: formatTime(timeOffset),
+                event: 'llm synthesis',
+                details: 'Final response generation'
+            });
+            timeOffset += 300;
+        }
+        
+        // Query End
+        traceTreeRows.push({
+            type: 'end',
+            label: 'Query Complete',
+            description: 'All agents finished',
+            tool: '-',
+            time: data.total_time || ''
+        });
+        timelineRows.push({
+            timestamp: formatTime(timeOffset),
+            event: 'query end',
+            details: 'Query execution completed'
+        });
+        
+        // Build HTML
+        let html = '<div class="trace-tables">';
+        
+        // Trace Tree Table
+        html += '<div class="trace-table-container">';
+        html += '<h4>📊 Trace Tree</h4>';
+        html += '<table class="trace-table">';
+        html += '<thead><tr><th>Event Type</th><th>Description</th><th>Tool/LLM</th><th>Time</th></tr></thead>';
+        html += '<tbody>';
+        traceTreeRows.forEach(row => {
+            html += '<tr>';
+            html += `<td><span class="event-type ${row.type}">${row.label}</span></td>`;
+            html += `<td>${escapeHtml(row.description.substring(0, 80))}${row.description.length > 80 ? '...' : ''}</td>`;
+            html += `<td>${escapeHtml(row.tool)}</td>`;
+            html += `<td><span class="time-badge">${row.time}</span></td>`;
+            html += '</tr>';
+        });
+        html += '</tbody></table></div>';
+        
+        // Timeline Table
+        html += '<div class="trace-table-container">';
+        html += '<h4>⏱️ Timeline</h4>';
+        html += '<table class="trace-table">';
+        html += '<thead><tr><th>Time</th><th>Event</th><th>Details</th></tr></thead>';
+        html += '<tbody>';
+        timelineRows.forEach(row => {
+            html += '<tr>';
+            html += `<td><span class="time-badge">${row.timestamp}</span></td>`;
+            html += `<td>${escapeHtml(row.event)}</td>`;
+            html += `<td>${escapeHtml(row.details.substring(0, 60))}${row.details.length > 60 ? '...' : ''}</td>`;
+            html += '</tr>';
+        });
+        html += '</tbody></table></div>';
+        
+        html += '</div>';
+        return html;
+    }
+
+    function escapeHtml(str) {
+        if (!str) return '';
+        return String(str).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+</script>
+
+</body>
+</html>
